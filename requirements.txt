@@ -11,3 +11,4 @@ python-dotenv
 scipy
 opencv-python
 openai
+exa-py>=2.13.0

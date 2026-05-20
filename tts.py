@@ -1,4 +1,5 @@
 import os
+import re
 
 import numpy as np
 import sounddevice as sd
@@ -7,6 +8,32 @@ from kokoro import KPipeline
 # Kokoro outputs at 24 kHz
 SAMPLE_RATE = 24000
 KOKORO_REPO_ID = "hexgrad/Kokoro-82M"
+
+# R10, R100,000.00, ZAR 1,500.50 → "10 rand", "100000 rand and 50 cents", etc.
+_AMOUNT = r"(\d{1,3}(?:[,\s]\d{3})*|\d+)"
+_CENTS = r"(?:\.(\d{1,2}))?"
+_CURRENCY_RE = re.compile(
+    rf"\b(?:ZAR|R)\s*{_AMOUNT}{_CENTS}\b",
+    re.IGNORECASE,
+)
+
+
+def _format_rand(amount_raw: str, cents_raw: str | None) -> str:
+    amount = re.sub(r"[,\s]", "", amount_raw)
+    if cents_raw is not None:
+        cents_val = int(cents_raw.ljust(2, "0")[:2])
+        if cents_val:
+            return f"{amount} rand and {cents_val} cents"
+    return f"{amount} rand"
+
+
+def normalize_for_speech(text: str) -> str:
+    """Expand South African Rand notation (R / ZAR) for natural TTS."""
+
+    return _CURRENCY_RE.sub(
+        lambda m: _format_rand(m.group(1), m.group(2)),
+        text,
+    )
 
 
 class KokoroTTS:
@@ -22,6 +49,7 @@ class KokoroTTS:
         print("Kokoro TTS ready.")
 
     def synthesize(self, text: str) -> np.ndarray:
+        text = normalize_for_speech(text)
         chunks = [
             audio
             for _, _, audio in self._pipe(text, voice=self.voice)

@@ -1,5 +1,5 @@
 """
-Continuous voice agent: Qwen3-ASR -> Cerebras LLM (+ camera tool) -> Kokoro TTS
+Continuous voice agent: Qwen3-ASR -> Cerebras LLM (+ camera / Exa web search) -> Kokoro TTS
 
 Pipeline per turn:
   1. VAD waits for speech, captures until silence
@@ -25,7 +25,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from audio import AudioCapture, VAD
+from clock import format_local_datetime
 from llm import CerebrasLLM
+from search import ExaSearch
 from stt import Qwen3ASR
 from tts import KokoroTTS
 from vision import VisionAgent
@@ -79,6 +81,8 @@ def respond(llm: CerebrasLLM, tts: KokoroTTS, user_message: str):
     def on_tool_use(tool_name: str):
         if tool_name == "look_at_camera":
             sentence_queue.put("Let me take a look.")
+        elif tool_name == "web_search":
+            sentence_queue.put("Let me look that up.")
 
     for token in llm.stream_chat(user_message, on_tool_use=on_tool_use):
         print(token, end="", flush=True)
@@ -112,10 +116,17 @@ def main():
         lang_code=os.getenv("KOKORO_LANG", "a"),
     )
     vision = VisionAgent(model=os.getenv("VISION_MODEL", "google/gemini-2.5-flash-lite"))
+    exa = ExaSearch()
     llm = CerebrasLLM(
         model=os.getenv("CEREBRAS_MODEL", "llama3.1-8b"),
         vision=vision,
+        search=exa,
     )
+    if exa.enabled:
+        print("Web search enabled (Exa).")
+    else:
+        print("Web search disabled (set EXA_API_KEY in .env to enable).")
+    print(f"Session date: {format_local_datetime()}")
 
     capture = AudioCapture()
     vad = VAD()
