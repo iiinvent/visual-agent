@@ -27,13 +27,17 @@ def _format_rand(amount_raw: str, cents_raw: str | None) -> str:
     return f"{amount} rand"
 
 
-def normalize_for_speech(text: str) -> str:
-    """Expand South African Rand notation (R / ZAR) for natural TTS."""
+_TIME_RE = re.compile(r"\b(\d{1,2}):(\d{2})\b")
 
-    return _CURRENCY_RE.sub(
+
+def normalize_for_speech(text: str) -> str:
+    """Expand currency and times for natural TTS (avoids phonemizer colon issues)."""
+    text = _CURRENCY_RE.sub(
         lambda m: _format_rand(m.group(1), m.group(2)),
         text,
     )
+    text = _TIME_RE.sub(r"\1 \2", text)
+    return text
 
 
 class KokoroTTS:

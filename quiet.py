@@ -27,7 +27,9 @@ def configure() -> None:
         "huggingface_hub",
         "phonemizer",
     ):
-        logging.getLogger(name).setLevel(logging.WARNING)
+        logging.getLogger(name).setLevel(
+            logging.ERROR if name == "phonemizer" else logging.WARNING
+        )
 
 
 configure()

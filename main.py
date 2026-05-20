@@ -29,11 +29,11 @@ from clock import format_local_datetime
 from llm import CerebrasLLM
 from search import ExaSearch
 from stt import Qwen3ASR
+from speech import SpeechChunker
 from tts import KokoroTTS
 from vision import VisionAgent
 
 EXIT_PHRASES = {"exit", "quit", "goodbye", "bye", "stop", "that's all"}
-SENTENCE_ENDERS = set(".!?")
 
 _WATCH_PATTERNS = [
     re.compile(r"\bwatch\s+for\b(.+)", re.I),
@@ -75,7 +75,7 @@ def respond(llm: CerebrasLLM, tts: KokoroTTS, user_message: str):
     )
     speaker.start()
 
-    buffer = ""
+    chunker = SpeechChunker()
     print("Assistant: ", end="", flush=True)
 
     def on_tool_use(tool_name: str):
@@ -86,21 +86,11 @@ def respond(llm: CerebrasLLM, tts: KokoroTTS, user_message: str):
 
     for token in llm.stream_chat(user_message, on_tool_use=on_tool_use):
         print(token, end="", flush=True)
-        buffer += token
+        for sentence in chunker.push(token):
+            sentence_queue.put(sentence)
 
-        while True:
-            idx = next(
-                (i for i, ch in enumerate(buffer) if ch in SENTENCE_ENDERS), -1
-            )
-            if idx == -1:
-                break
-            sentence = buffer[: idx + 1].strip()
-            buffer = buffer[idx + 1 :].lstrip()
-            if sentence:
-                sentence_queue.put(sentence)
-
-    if buffer.strip():
-        sentence_queue.put(buffer.strip())
+    for sentence in chunker.flush():
+        sentence_queue.put(sentence)
 
     sentence_queue.put(None)
     speaker.join()
